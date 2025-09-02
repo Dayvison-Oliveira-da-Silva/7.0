@@ -119,6 +119,11 @@ export function init(root) {
   }
   const clampPerc = (p) => Math.max(0, Math.min(MAX_DESC, Number(p) || 0));
 
+  // RTDB não aceita . $ # [ ] / nas chaves
+  function sanitizeKey(k = "") {
+    return String(k).replace(/[.$#[\]/]/g, "_").trim() || "sem_vendedor";
+  }
+
   // CEP (ViaCEP)
   async function buscaCEP(cep) {
     const v = onlyDigits(cep);
@@ -697,6 +702,10 @@ export function init(root) {
     const cliente = coletarCliente();
     const clienteKey = await upsertCliente(cliente);
 
+    // Vendedor key (estável) para agrupar propostas
+    const vendedorKeyRaw = VENDEDOR?.id ?? VENDEDOR?.cpfKey ?? VENDEDOR?.nome ?? "sem_vendedor";
+    const vendedorKey = sanitizeKey(vendedorKeyRaw);
+
     const proposta = {
       createdAt: nowISO(),
       status,                     // você pode alterar depois
@@ -704,8 +713,6 @@ export function init(root) {
       clienteSnapshot: cliente,   // guarda uma foto do cadastro no momento
       itens,
       totais: calcularTotais(),
-
-      // vendedor (novo)
       vendedor: {
         id: VENDEDOR?.id ?? null,
         nome: VENDEDOR?.nome ?? null,
@@ -714,7 +721,8 @@ export function init(root) {
       },
     };
 
-    const res = await fetch(`${PROPOSTA_DB}${PROPOSTAS_NODE}.json`, {
+    // Salva em: propostas/<idVendedor>/<autoId>
+    const res = await fetch(`${PROPOSTA_DB}${PROPOSTAS_NODE}/${encodeURIComponent(vendedorKey)}.json`, {
       method: 'POST',
       headers: { 'Content-Type':'application/json' },
       body: JSON.stringify(proposta)
